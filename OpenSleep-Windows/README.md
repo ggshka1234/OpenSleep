@@ -1,12 +1,12 @@
 # OpenSleep для Windows 11
 
-Версия для Windows 11 x64 на основе OpenSleep от Nth-std. Использует встроенный Windows PowerShell 5.1. Интерфейс выбирается по языку Windows (русский, английский, испанский).
+OpenSleep 1.6.1 для Windows 11 x64. Интерфейс на C# и WPF использует язык Windows (русский, английский или испанский). EXE работает самостоятельно, без PowerShell.
 
 [Скачать OpenSleep.exe для Windows 11 x64](https://github.com/ggshka1234/OpenSleep/releases/latest/download/OpenSleep.exe) · [Download for Windows](https://github.com/ggshka1234/OpenSleep/releases/latest/download/OpenSleep.exe)
 
 ![Полноэкранный режим OpenSleep на Windows 11](Preview.png)
 
-1. Откройте **OpenSleep.exe**. Если скачали ZIP, распакуйте архив целиком и запустите **OpenSleep.bat**.
+1. Откройте **OpenSleep.exe**. Если скачали ZIP, распакуйте архив и откройте **OpenSleep.exe**. При обновлении замените старые ярлыки, ведущие на скрипт.
 2. Нажмите **Включить**, чтобы ноутбук продолжал работать с закрытой крышкой и при бездействии. Это действует и на батарее.
 3. Нажмите **Выключить** или закройте окно, чтобы вернуть предыдущие настройки.
 
@@ -16,18 +16,18 @@
 
 Таймер на 1–720 минут включает режим и отправляет компьютер в сон по окончании отсчёта, даже если крышка открыта. Сохраните работу заранее. Кнопка **Отмена** отменяет только отсчёт.
 
-Изменения затрагивают текущую схему питания. Если завершить процесс принудительно, проверьте действие закрытия крышки в панели управления Windows. Не кладите работающий ноутбук в сумку из-за риска перегрева.
+При включении программа запоминает действия крышки для сети и батареи в `%LOCALAPPDATA%\OpenSleep\lid-settings-v1.txt`. После аварийного завершения откройте приложение снова, чтобы оно восстановило настройки. Не кладите работающий ноутбук в сумку из-за риска перегрева.
 
 Для удаления выключите режим, закройте программу и удалите распакованную папку.
 
 ## English
 
-Open **OpenSleep.exe** directly, or extract the entire ZIP and run **OpenSleep.bat** on Windows 11 x64. Press **Esc** for windowed mode or **F11** to toggle full screen. The red button closes the app, yellow minimizes it and green changes the window size.
+Run **OpenSleep.exe** directly on Windows 11 x64. If using the ZIP, extract it first. Replace any old shortcuts to the PowerShell version. Esc leaves full screen and F11 toggles it. Red closes, yellow minimizes and green switches window size.
 
 Turn on to prevent idle and lid sleep on AC and battery. Turn off or close the window to restore your previous lid settings. Choose 15, 30 or 60 minutes or enter 1–720 minutes and press Enter. When the countdown ends, the computer sleeps even with the lid open. Cancel stops only the timer. Keep the laptop ventilated.
 
 ## Build
 
-Run `powershell.exe -NoProfile -File .\Build.ps1` from this folder using Windows PowerShell 5.1 x64 with .NET Framework 4.8. The result is `dist\OpenSleep.exe`. The launcher embeds the script, WPF layout, wallpaper and icon.
+Run `powershell.exe -NoProfile -File .\Build.ps1` in this folder with 64-bit Windows PowerShell 5.1 and .NET Framework 4.8. The build script invokes the C# compiler. `dist\OpenSleep.exe` contains the WPF interface, translations, wallpaper and icon. The application uses Windows power APIs directly and requires no PowerShell at runtime. The original script and batch file are legacy sources.
 
 [Upstream project](https://github.com/Nth-std/OpenSleep) · MIT
