@@ -1,3 +1,3 @@
 @echo off
-rem OpenSleep - keeps the laptop awake even with the lid closed
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0OpenSleep.ps1"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy RemoteSigned -File "%~dp0OpenSleep.ps1"
+if errorlevel 1 pause

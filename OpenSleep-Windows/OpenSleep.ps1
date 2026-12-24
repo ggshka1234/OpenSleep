@@ -1,15 +1,11 @@
-# OpenSleep for Windows
+﻿# OpenSleep for Windows
 # Keeps the laptop awake even with the lid closed; UI language follows Windows (RU/EN/ES).
-# Windows 10/11, no dependencies. Admin prompt (UAC) appears once per run - needed for powercfg.
-
+# Windows 11, Windows PowerShell 5.1
 $ErrorActionPreference = 'Stop'
-
-# --- self-elevate: powercfg requires admin ---
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $PSCommandPath))
-    exit
-}
+$instance = [Threading.Mutex]::new($false, 'Local\OpenSleep.Lid')
+try { $acquired = $instance.WaitOne(0) }
+catch [Threading.AbandonedMutexException] { $acquired = $true }
+if (-not $acquired) { return }
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -20,15 +16,15 @@ $ES_ON  = [uint32]2147483649  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
 $ES_OFF = [uint32]2147483648  # ES_CONTINUOUS (reset)
 
 # --- localization ---
-switch ($PSUICulture.TwoLetterISOLanguageName) {
+switch ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName) {
     'ru' { $T = @{
         on = 'ВКЛЮЧИТЬ'; off = 'ВЫКЛЮЧИТЬ'; act = 'АКТИВНО'; inact = 'НЕАКТИВНО'
         hintOn  = 'С закрытой крышкой ноутбук продолжит работать, экран выключится'
-        hintOff = 'Обычный режим: сон при закрытии крышки'
+        hintOff = 'Действуют ваши настройки питания'
         warn    = 'Возможен нагрев - не оставляйте включённым в сумке'
         timer = 'Таймер'; min = 'мин'; custom = 'своё'; cancel = 'Отмена'
         err = 'Не удалось изменить настройки питания'
-        lidNote = 'При выключении возвращается стандартное поведение (сон при закрытии крышки)'
+        lidNote = 'При выключении вернутся ваши настройки крышки'
     } }
     'es' { $T = @{
         on = 'ENCENDER'; off = 'APAGAR'; act = 'ACTIVO'; inact = 'INACTIVO'
@@ -52,41 +48,69 @@ switch ($PSUICulture.TwoLetterISOLanguageName) {
 
 # --- power state ---
 $script:isOn = $false
-function Set-LidDoNothing {
-    # LIDACTION: 0 = do nothing
-    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
-    powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0 | Out-Null
-    powercfg /setactive SCHEME_CURRENT | Out-Null
+$script:previous = $null
+function Invoke-PowerCfg {
+    $result = & "$env:SystemRoot\System32\powercfg.exe" @args
     if ($LASTEXITCODE -ne 0) { throw 'powercfg failed' }
+    $result
+}
+function Get-Plan {
+    $id = [regex]::Match((Invoke-PowerCfg /getactivescheme), '[0-9a-fA-F-]{36}')
+    if (!$id.Success) { throw 'Unknown power scheme' }
+    $id.Value
+}
+function Apply-Plan {
+    if ((Get-Plan) -eq $script:previous.Plan) {
+        Invoke-PowerCfg /setactive $script:previous.Plan | Out-Null
+    }
 }
 function Restore-Lid {
-    # 1 = sleep (Windows default for lid close, on AC and battery)
-    powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
-    powercfg /setdcvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1 | Out-Null
-    powercfg /setactive SCHEME_CURRENT | Out-Null
+    if (!$script:previous) { return }
+    $old = $script:previous
+    if ($old.AC) { Invoke-PowerCfg /setacvalueindex $old.Plan SUB_BUTTONS LIDACTION $old.AC | Out-Null }
+    if ($old.DC) { Invoke-PowerCfg /setdcvalueindex $old.Plan SUB_BUTTONS LIDACTION $old.DC | Out-Null }
+    Apply-Plan
+    $script:previous = $null
 }
 function Set-On {
     try {
-        Set-LidDoNothing
-        $api::SetThreadExecutionState($ES_ON) | Out-Null
+        $plan = Get-Plan
+        $data = Invoke-PowerCfg /qh $plan SUB_BUTTONS LIDACTION
+        $values = [regex]::Matches(($data -join "`n"), '0x[0-9a-fA-F]+')
+        if ($values.Count -ne 2) { throw 'Unknown lid settings' }
+        $script:previous = @{
+            Plan = $plan
+            AC = [Convert]::ToInt32($values[0].Value, 16)
+            DC = [Convert]::ToInt32($values[1].Value, 16)
+        }
+        if ($script:previous.AC) { Invoke-PowerCfg /setacvalueindex $plan SUB_BUTTONS LIDACTION 0 | Out-Null }
+        if ($script:previous.DC) { Invoke-PowerCfg /setdcvalueindex $plan SUB_BUTTONS LIDACTION 0 | Out-Null }
+        Apply-Plan
+        if (!$api::SetThreadExecutionState($ES_ON)) { throw 'Power request failed' }
         $script:isOn = $true
     } catch {
+        Set-Off
         [System.Windows.Forms.MessageBox]::Show($T.err, 'OpenSleep') | Out-Null
     }
     Update-Ui
 }
 function Set-Off {
-    Restore-Lid
-    $api::SetThreadExecutionState($ES_OFF) | Out-Null
-    $script:isOn = $false
     Stop-Timer
+    try {
+        Restore-Lid
+        $api::SetThreadExecutionState($ES_OFF) | Out-Null
+        $script:isOn = $false
+    } catch {
+        $script:isOn = $true
+        [System.Windows.Forms.MessageBox]::Show($T.err, 'OpenSleep') | Out-Null
+    }
     Update-Ui
 }
 
 # --- UI ---
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'OpenSleep'
-$form.Size = New-Object System.Drawing.Size(360, 470)
+$form.ClientSize = New-Object System.Drawing.Size(360, 400)
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 34)
 $form.ForeColor = [System.Drawing.Color]::White
@@ -95,7 +119,7 @@ $form.MaximizeBox = $false
 $form.Topmost = $false
 
 $moon = New-Object System.Windows.Forms.Label
-$moon.Text = [char]0xD83C + [char]0xDF19   # crescent moon
+$moon.Text = [char]::ConvertFromUtf32(0x1F319)   # crescent moon
 $moon.Font = New-Object System.Drawing.Font('Segoe UI Emoji', 30)
 $moon.AutoSize = $false
 $moon.Size = New-Object System.Drawing.Size(340, 56)
@@ -245,25 +269,22 @@ function Stop-Timer {
     $tmr.Stop()
     $lblCount.Visible = $false
     $lblCount.Text = ''
+    $btnCancel.Visible = $false
+    $btnStart.Visible = $true
 }
 $tmr.Add_Tick({
     $rem = ($script:end - (Get-Date)).TotalSeconds
     if ($rem -le 0) {
         $tmr.Stop()
         Set-Off
-        Start-Process rundll32.exe -ArgumentList 'powrprof.dll,SetSuspendState 0,1,0'
+        if (-not $script:isOn -and -not [Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { [Windows.Forms.MessageBox]::Show($T.err, 'OpenSleep') }
     } else {
         $ts = [TimeSpan]::FromSeconds([int]$rem)
-        $lblCount.Text = ('{0} {1}:{2:D2}' -f $T.timer, $ts.Minutes, $ts.Seconds)
+        $lblCount.Text = ('{0} {1}:{2:D2}' -f $T.timer, ([math]::Floor($ts.TotalMinutes)), $ts.Seconds)
     }
 })
-$btnStart.Add_Click({ Start-Timer [int]$num.Value })
-$btnCancel.Add_Click({
-    $tmr.Stop()
-    $lblCount.Visible = $false
-    $btnCancel.Visible = $false
-    $btnStart.Visible = $true
-})
+$btnStart.Add_Click({ Start-Timer ([int]$num.Value) })
+$btnCancel.Add_Click({ Stop-Timer })
 
 function Update-Ui {
     if ($script:isOn) {
@@ -284,7 +305,15 @@ function Update-Ui {
     }
 }
 $btnToggle.Add_Click({ if ($script:isOn) { Set-Off } else { Set-On } })
-$form.Add_FormClosing({ param($s, $e) if ($script:isOn) { Restore-Lid; $api::SetThreadExecutionState($ES_OFF) | Out-Null } })
-
-Update-Ui
-[void]$form.ShowDialog()
+$form.Add_FormClosing({
+    param($s, $e)
+    if ($script:isOn) { Set-Off }
+    $e.Cancel = $script:isOn
+})
+try {
+    Update-Ui
+    [void]$form.ShowDialog()
+} finally {
+    $instance.ReleaseMutex()
+    $instance.Dispose()
+}
