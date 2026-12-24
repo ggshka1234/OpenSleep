@@ -11,7 +11,7 @@
 - Переключатель «Значок в панели меню» прямо в окне
 - Статус и слежение восстанавливаются при перезапуске приложения
 - **Универсальный бинарь** (Apple Silicon + Intel), поддерживается macOS 11+
-- **Windows-версия**: [OpenSleep-Windows.zip](../../releases) - то же самое на PowerShell, ничего устанавливать не нужно
+- **Windows 11 x64** · [Скачать OpenSleep.exe](https://github.com/ggshka1234/OpenSleep/releases/latest/download/OpenSleep.exe) · [Интерфейс и управление](OpenSleep-Windows/README.md)
 - **Интерфейс на русском, английском или испанском** — язык выбирается автоматически по языку системы
 
 ## Установка
@@ -25,7 +25,7 @@
 
 ### Windows
 
-Для Windows есть версия на PowerShell: скачайте `OpenSleep-Windows.zip` из [релиза](../../releases), распакуйте и запустите `OpenSleep.bat` (подробности в [OpenSleep-Windows/README.md](https://github.com/Nth-std/OpenSleep/blob/main/OpenSleep-Windows/README.md)).
+Для Windows 11 откройте [OpenSleep.exe](https://github.com/ggshka1234/OpenSleep/releases/latest/download/OpenSleep.exe). Приложение запускается на весь экран. Esc возвращает окно, F11 переключает режим. [Инструкция для Windows](OpenSleep-Windows/README.md).
 
 ## Сборка из исходников
 
@@ -74,7 +74,7 @@ Requires macOS 11 Big Sur or newer, Apple Silicon and Intel are both supported.
 
 ### Windows
 
-A Windows version (PowerShell, nothing to install) is also available: grab `OpenSleep-Windows.zip` from [Releases](../../releases) and run `OpenSleep.bat` - see [OpenSleep-Windows/README.md](https://github.com/Nth-std/OpenSleep/blob/main/OpenSleep-Windows/README.md).
+On Windows 11 x64, download and run [OpenSleep.exe](https://github.com/ggshka1234/OpenSleep/releases/latest/download/OpenSleep.exe). Press Esc to leave full screen or F11 to toggle it. [Windows instructions](OpenSleep-Windows/README.md).
 
 ### Build
 
